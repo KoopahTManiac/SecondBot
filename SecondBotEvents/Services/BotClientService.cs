@@ -76,7 +76,11 @@ namespace SecondBotEvents.Services
                 LogFormater.Info("Client service [Stopping]");
             }
             running = false;
-            AutoRestartLoginTimer.Stop();
+            if (AutoRestartLoginTimer != null)
+            {
+                AutoRestartLoginTimer.Stop();
+                AutoRestartLoginTimer = null;
+            }
             ResetClient();
         }
 
@@ -88,7 +92,11 @@ namespace SecondBotEvents.Services
 
         protected void BotSimConnected(object o, SimConnectedEventArgs e)
         {
-            AutoRestartLoginTimer.Stop();
+            if (AutoRestartLoginTimer != null)
+            {
+                AutoRestartLoginTimer.Stop();
+                AutoRestartLoginTimer = null;
+            }
             goodticks = 0;
             LogFormater.Info("Client service ~ Connected to sim: "+e.Simulator.Name);
         }
@@ -138,17 +146,21 @@ namespace SecondBotEvents.Services
             client.Self.InstantMessage(avatar, message);
         }
 
-        public bool SendNotecard(string name, string content, UUID sendToUUID, bool attachDateTime=true)
+        public bool SendNotecard(string name, string content, UUID sendToUUID, bool attachDateTime=true, string subject=null)
         {
             bool returnstatus = true;
             if (attachDateTime == true)
             {
                 name = name + " " + DateTime.Now;
             }
+            if (subject == null)
+            {
+                subject = name + " Created via SecondBot notecard API";
+            }
             client.Inventory.RequestCreateItem(
                 client.Inventory.FindFolderForType(AssetType.Notecard),
                 name,
-                name + " Created via SecondBot notecard API",
+                subject,
                 AssetType.Notecard,
                 UUID.Random(),
                 InventoryType.Notecard,

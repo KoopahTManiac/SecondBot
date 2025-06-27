@@ -43,6 +43,7 @@ namespace SecondBotEvents
         public HomeboundService HomeboundService { get { return (HomeboundService)GetService("HomeboundService"); } }
         public EventsService EventsService { get { return (EventsService)GetService("EventsService"); } }
         public DialogService DialogService { get { return (DialogService)GetService("DialogService"); } }
+        public RabbitService RabbitService { get { return (RabbitService)GetService("RabbitService"); } }
 
         public SmtpService SmtpService { get { return (SmtpService)GetService("SmtpService"); } }
 
@@ -193,8 +194,9 @@ namespace SecondBotEvents
             RegisterService("TriggerOnEventService");
             RegisterService("RelayService");
             RegisterService("ChatGptService");
-            RegisterService("RecoveryService");
+            //RegisterService("RecoveryService");
             RegisterService("SmtpService");
+            RegisterService("RabbitService");
             if (BotClient.IsLoaded() == false)
             {
                 LogFormater.Info("Config is not loaded :(");

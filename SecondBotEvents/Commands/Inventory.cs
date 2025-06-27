@@ -3,11 +3,15 @@ using Discord;
 using LibreMetaverse;
 using OpenMetaverse;
 using OpenMetaverse.Assets;
+using Org.BouncyCastle.Utilities.Collections;
 using SecondBotEvents.Services;
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using static Betalgo.Ranul.OpenAI.ObjectModels.RealtimeModels.RealtimeEventTypes;
 
 namespace SecondBotEvents.Commands
 {
@@ -19,12 +23,15 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("No action")]
         [ReturnHintsFailure("Events service is not running")]
         [ReturnHints("Event added")]
-        [ArgHints("inventoryType", "Types: texture,sound,callcard,landmark,clothing,object,notecard,lsltext,lslbyte,animatn,gesture,mesh")]
-        [ArgHints("outputTarget", "HTTP url, channel, avatar UUID or clear to remove all events for the selected type")]
+        [ArgHints("inventoryType", "What type to watch for", "Text", "Texture", new string[] { "Texture","Sound","Callcard","Landmark","Clothing",
+        "Object","Notecard","Lsltext","Lslbyte","Animation","Gesture","Mesh" })]
+        [ArgHints("outputTarget", "Where to send the updates to", "SMART")]
+        [CmdTypeSet()]
         public object SetInventoryUpdate(string inventoryType, string outputTarget)
         {
             if (master.EventsService.isRunning() == true)
             {
+                inventoryType = inventoryType.ToLower().FirstCharToUpper();
                 master.EventsService.AddInventoryEvent(inventoryType, outputTarget);
                 return BasicReply("Ok");
             }
@@ -33,8 +40,9 @@ namespace SecondBotEvents.Commands
 
         [About("Uploads a new sound file to inventory")]
         [ReturnHints("ok")]
-        [ArgHints("sourcePath", "accepts a file path to a wave PCM file @ 44100")]
-        [ArgHints("inventoryName", "the name in secondlife")]
+        [ArgHints("sourcePath", "accepts a file path to a wave PCM file @ 44100", "FILE")]
+        [ArgHints("inventoryName", "the name in secondlife", "Text", "mycoolsound")]
+        [CmdTypeDo()]
         public object UploadMediaWave(string sourcePath, string inventoryName)
         {
             byte[] audioData = File.ReadAllBytes(sourcePath);
@@ -59,24 +67,167 @@ namespace SecondBotEvents.Commands
             return BasicReply("ok");
         }
 
+        protected InventoryNode SearchInventoryStore(UUID item)
+        {
+            Inventory store = GetClient().Inventory._Store;
+            if (store.Items.ContainsKey(item))
+            {
+                return store.Items[item];
+            }
+            return null;
+        }
 
         [About("rezs the item at the bots current location")]
         [ReturnHints("UUID of rezzed item")]
         [ReturnHintsFailure("Invaild item UUID")]
         [ReturnHintsFailure("Unable to find item")]
-        [ArgHints("item", "UUID of item to rez")]
+        [ReturnHintsFailure("Error not in a sim")]
+        [ReturnHintsFailure("Parcel data not ready")]
+        [ArgHints("item", "What to rez", "UUID")]
+        [CmdTypeDo()]
         public object RezObject(string item)
         {
             if (UUID.TryParse(item, out UUID targetitem) == false)
             {
-                return Failure("Invaild item UUID: "+ item, [item]);
+                return Failure("Invaild item UUID: " + item, [item]);
             }
-            InventoryItem itm = GetClient().Inventory.FetchItem(targetitem, GetClient().Self.AgentID, TimeSpan.FromSeconds(15));
+            KeyValuePair<bool, string> tests = SetupCurrentParcel();
+            if (tests.Key == false)
+            {
+                return Failure(tests.Value, [item]);
+            }
+            InventoryNode find = SearchInventoryStore(targetitem);
+            InventoryItem itm = null;
+            if (find != null)
+            {
+                if (find.Data is InventoryItem itemfound)
+                {
+                    itm = itemfound;
+                }
+            }
+            if (itm == null)
+            {
+                // cant get the item from store try and download it
+                itm = GetClient().Inventory.FetchItem(targetitem, GetClient().Self.AgentID, TimeSpan.FromSeconds(15));
+            }
             if (itm == null)
             {
                 return Failure("Unable to find item: " + item, [item]);
             }
-            UUID rezedobject = GetClient().Inventory.RequestRezFromInventory(GetClient().Network.CurrentSim, GetClient().Self.SimRotation, GetClient().Self.RelativePosition, itm);
+            Vector3 loc = GetClient().Self.RelativePosition;
+            UUID rezedobject = GetClient().Inventory.RequestRezFromInventory(GetClient().Network.CurrentSim, GetClient().Self.SimRotation, loc, itm);
+            return BasicReply(rezedobject.ToString(), [item]);
+        }
+
+        [About("rezs the item at the parcel center")]
+        [ReturnHints("UUID of rezzed item")]
+        [ReturnHintsFailure("Invaild item UUID")]
+        [ReturnHintsFailure("Unable to find item")]
+        [ReturnHintsFailure("Error not in a sim")]
+        [ReturnHintsFailure("Parcel data not ready")]
+        [ReturnHintsFailure("Invaild Z offset")]
+        [ReturnHintsFailure("Z offset must be between -2 and 2")]
+        [ArgHints("item", "what to rez", "UUID")]
+        [ArgHints("zoffset", "Z offset to apply (range -2 to 2)", "Number", "0.5")]
+        [CmdTypeDo()]
+        public object RezObjectParcelCenter(string item, string zoffset)
+        {
+            if (UUID.TryParse(item, out UUID targetitem) == false)
+            {
+                return Failure("Invaild item UUID: " + item, [item]);
+            }
+            if(float.TryParse(zoffset, out float zoff) == false)
+            {
+                return Failure("Invaild Z offset: " + zoffset, [item]);
+            }
+            if(zoff < -2 || zoff > 2)
+            {
+                return Failure("Z offset must be between -2 and 2", [item, zoffset]);
+            }
+            KeyValuePair<bool, string> tests = SetupCurrentParcel();
+            if (tests.Key == false)
+            {
+                return Failure(tests.Value, [item]);
+            }
+            InventoryNode find = SearchInventoryStore(targetitem);
+            InventoryItem itm = null;
+            if (find != null)
+            {
+                if (find.Data is InventoryItem itemfound)
+                {
+                    itm = itemfound;
+                }
+            }
+            if (itm == null)
+            {
+                // cant get the item from store try and download it
+                itm = GetClient().Inventory.FetchItem(targetitem, GetClient().Self.AgentID, TimeSpan.FromSeconds(15));
+            }
+            if (itm == null)
+            {
+                return Failure("Unable to find item: " + item, [item]);
+            }
+            float x = targetparcel.AABBMin.X + ((targetparcel.AABBMax.X - targetparcel.AABBMin.X) / 2);
+            float y = targetparcel.AABBMin.Y + ((targetparcel.AABBMax.Y - targetparcel.AABBMin.Y) / 2);
+            Vector3 resat = new Vector3(x, y, GetClient().Self.RelativePosition.Z+zoff);
+            UUID rezedobject = GetClient().Inventory.RequestRezFromInventory(GetClient().Network.CurrentSim, GetClient().Self.SimRotation, resat, itm);
+            return BasicReply(rezedobject.ToString(), [item]);
+        }
+        [About("rezs the item at the target location")]
+        [ReturnHints("UUID of rezzed item")]
+        [ReturnHintsFailure("Invaild item UUID")]
+        [ReturnHintsFailure("Unable to find item")]
+        [ReturnHintsFailure("Error not in a sim")]
+        [ReturnHintsFailure("Parcel data not ready")]
+        [ReturnHintsFailure("Unable to unpack [X,y,z] cord")]
+        [ArgHints("item", "what to rez", "UUID")]
+        [ArgHints("x", "X cord to rez at", "Number", "123")]
+        [ArgHints("y", "Y cord to rez at", "Number", "45")]
+        [ArgHints("z", "Z cord to rez at", "Number", "26")]
+        [CmdTypeDo()]
+        public object RezObjectOnPos(string item, string x, string y, string z)
+        {
+            if (UUID.TryParse(item, out UUID targetitem) == false)
+            {
+                return Failure("Invaild item UUID: " + item, [item]);
+            }
+            KeyValuePair<bool, string> tests = SetupCurrentParcel();
+            if (tests.Key == false)
+            {
+                return Failure(tests.Value, [item]);
+            }
+            InventoryNode find = SearchInventoryStore(targetitem);
+            InventoryItem itm = null;
+            if (find != null)
+            {
+                if (find.Data is InventoryItem itemfound)
+                {
+                    itm = itemfound;
+                }
+            }
+            if (itm == null)
+            {
+                // cant get the item from store try and download it
+                itm = GetClient().Inventory.FetchItem(targetitem, GetClient().Self.AgentID, TimeSpan.FromSeconds(15));
+            }
+            if (itm == null)
+            {
+                return Failure("Unable to find item: " + item, [item]);
+            }
+            if (float.TryParse(x, out float x1) == false)
+            {
+                return Failure("Unable to unpack X cord", [item]);
+            }
+            if (float.TryParse(y, out float y1) == false)
+            {
+                return Failure("Unable to unpack X cord", [item]);
+            }
+            if (float.TryParse(z, out float z1) == false)
+            {
+                return Failure("Unable to unpack X cord", [item]);
+            }
+            Vector3 resat = new Vector3(x1, y1, z1);
+            UUID rezedobject = GetClient().Inventory.RequestRezFromInventory(GetClient().Network.CurrentSim, GetClient().Self.SimRotation, resat, itm);
             return BasicReply(rezedobject.ToString(), [item]);
         }
 
@@ -86,8 +237,9 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("invaild item uuid")]
         [ReturnHintsFailure("Item name is to short")]
         [ReturnHintsFailure("Unable to find inventory item")]
-        [ArgHints("item", "UUID of item/folder to name")]
-        [ArgHints("newname", "What we are changing it to")]
+        [ArgHints("item", "item/folder to name", "UUID")]
+        [ArgHints("newname", "What we are changing it to", "Text", "Better name")]
+        [CmdTypeSet()]
         public object RenameInventory(string item, string newname)
         {
             if (UUID.TryParse(item, out UUID target) == false)
@@ -111,7 +263,8 @@ namespace SecondBotEvents.Commands
         [About("Attempts to Remove the given inventory item")]
         [ReturnHints("ok")]
         [ReturnHintsFailure("invaild item uuid")]
-        [ArgHints("item", "UUID of item")]
+        [ArgHints("item", "what item are we Deleting", "UUID")]
+        [CmdTypeSet()]
         public object DeleteInventoryItem(string item)
         {
             if (UUID.TryParse(item, out UUID target) == false)
@@ -125,7 +278,8 @@ namespace SecondBotEvents.Commands
         [About("Attempts to Remove the given inventory folder")]
         [ReturnHints("ok")]
         [ReturnHintsFailure("invaild folder uuid")]
-        [ArgHints("folder", "UUID of folder")]
+        [ArgHints("folder", "what folder are we removing", "UUID")]
+        [CmdTypeSet()]
         public object DeleteInventoryFolder(string folder)
         {
             if (UUID.TryParse(folder, out UUID target) == false)
@@ -138,11 +292,12 @@ namespace SecondBotEvents.Commands
 
         [About("Attempts to attach the given inventory item")]
         [ReturnHints("ok")]
-        [ReturnHintsFailure("invaild item uuid")] 
-        [ArgHints("item", "UUID of item")]
+        [ReturnHintsFailure("invaild item uuid")]
+        [ArgHints("item", "what item are we attaching", "UUID")]
+        [CmdTypeDo()]
         public object Attach(string item)
         {
-            if (UUID.TryParse(item,out UUID itemuuid) == false)
+            if (UUID.TryParse(item, out UUID itemuuid) == false)
             {
                 return Failure("invaild item uuid", [item]);
             }
@@ -155,7 +310,8 @@ namespace SecondBotEvents.Commands
         [ReturnHints("ok")]
         [ReturnHints("okMulti")]
         [ReturnHintsFailure("invaild item uuid pr invaild attach point")]
-        [ArgHints("item", "UUID of item, or the attach point, or * to remove everything")]
+        [ArgHints("item", "UUID of item, or the attach point, or * to remove everything", "Text", "Left Hand")]
+        [CmdTypeDo()]
         public object Detach(string item)
         {
             if (UUID.TryParse(item, out UUID itemuuid) == false)
@@ -163,23 +319,23 @@ namespace SecondBotEvents.Commands
                 List<InventoryItem> toBeRemoved = [];
                 foreach (KeyValuePair<UUID, AttachmentPoint> pair in GetClient().Appearance.GetAttachmentsByItemId())
                 {
-                    if((pair.Value.ToString() != item) || (item == "*"))
+                    if ((pair.Value.ToString() != item) || (item == "*"))
                     {
                         continue;
                     }
                     toBeRemoved.Add(HelperInventory.getItemByInventoryUUID(GetClient(), pair.Key));
                 }
-                if(toBeRemoved.Count == 0)
+                if (toBeRemoved.Count == 0)
                 {
                     return Failure("invaild item uuid pr invaild attach point", [item]);
                 }
-                foreach(InventoryItem A in toBeRemoved)
+                foreach (InventoryItem A in toBeRemoved)
                 {
                     GetClient().Appearance.RemoveFromOutfit(A);
                 }
                 return BasicReply("ok", [item]);
             }
-            
+
             InventoryItem realitem = HelperInventory.getItemByInventoryUUID(GetClient(), itemuuid);
             GetClient().Appearance.RemoveFromOutfit(realitem);
             return BasicReply("Ok", [item]);
@@ -192,11 +348,12 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Cant find target folder")]
         [ReturnHintsFailure("invaild folder uuid")]
         [ReturnHintsFailure("target folder is empty or so full I cant get it in 5 secs...")]
-        [ArgHints("folder", "UUID of the folder")]
+        [ArgHints("folder", "what folder are we swapping to", "UUID")]
+        [CmdTypeDo()]
         public object SwapOutfit(string folder)
         {
             UUID folderUUID = UUID.Zero;
-            if(UUID.TryParse(folder, out folderUUID) == false)
+            if (UUID.TryParse(folder, out folderUUID) == false)
             {
                 return Failure("invaild folder uuid", [folder]);
             }
@@ -217,65 +374,35 @@ namespace SecondBotEvents.Commands
             return BasicReply("ok", [folder]);
         }
 
-        [About("Replaces the current avatar outfit with the Clothing/[NAME] folder<br/>Please note: This does not use the outfits folder!<br/>Please do not use links in the folder!")]
+        [About("Replaces the current avatar outfit with the contents of the given folder")]
         [ReturnHints("ok")]
         [ReturnHintsFailure("Named folder value is empty")]
-        [ReturnHintsFailure("Cant find Clothing folder")]
         [ReturnHintsFailure("Cant find target folder")]
+        [ReturnHintsFailure("invaild folder uuid")]
         [ReturnHintsFailure("target folder is empty or so full I cant get it in 5 secs...")]
-        [ArgHints("name", "Name of the folder")]
+        [ArgHints("folderpath", "what folder are we swapping to", "UUID")]
+        [CmdTypeDo()]
+        public object SwapOutfitByPath(string folderpath)
+        {
+            UUID folderload = GetFolderFromPath(folderpath);
+            if(folderload == UUID.Zero)
+            {
+                return Failure("Named folder value is empty", [folderpath]);
+            }
+            return SwapOutfit(folderload.ToString());
+        }
+
+        [About("Replaces the current avatar outfit with the My Outfits/[NAME] folder")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Named folder value is empty")]
+        [ReturnHintsFailure("Cant find target folder")]
+        [ReturnHintsFailure("invaild folder uuid")]
+        [ReturnHintsFailure("target folder is empty or so full I cant get it in 5 secs...")]
+        [ArgHints("name", "Name of the folder", "Text", "My other outfit")]
+        [CmdTypeDo()]
         public object Outfit(string name)
         {
-            if (SecondbotHelpers.notempty(name) == false)
-            {
-                return Failure("Named folder value is empty", [name]);
-            }
-            // uses the Clothing folder
-            // must be a full outfit (shapes/eyes ect)
-            InventoryFolder AA = GetClient().Inventory.Store.RootFolder;
-            List<InventoryBase> T = GetClient().Inventory.Store.GetContents(AA);
-            AA = null;
-            foreach (InventoryBase R in T)
-            {
-                if (R.Name == "Clothing")
-                {
-                    AA = (InventoryFolder)R;
-                    break;
-                }
-            }
-            if (AA == null)
-            {
-                return Failure("Cant find Clothing folder", [name]);
-            }
-            T = GetClient().Inventory.Store.GetContents(AA);
-            AA = null;
-            foreach (InventoryBase R in T)
-            {
-                if (R.Name == name)
-                {
-                    AA = (InventoryFolder)R;
-                    break;
-                }
-            }
-            if (AA == null)
-            {
-                return Failure("Cant find target folder", [name]);
-            }
-            List<InventoryBase> contents = GetClient().Inventory.FolderContents(AA.UUID, GetClient().Self.AgentID, true, true, InventorySortOrder.ByName, TimeSpan.FromSeconds(15));
-            List<InventoryItem> wareables = [];
-            if (contents == null)
-            {
-                return Failure("target folder is empty or so full I cant get it in 5 secs...", [name]);
-            }
-            foreach (InventoryBase item in contents)
-            {
-                if ((item is InventoryWearable) || (item is InventoryObject))
-                {
-                    wareables.Add((InventoryItem)item);
-                }
-            }
-            GetClient().Appearance.ReplaceOutfit(wareables, false);
-            return BasicReply("ok", [name]);
+            return SwapOutfitByPath("My Outfits/" + name);
         }
 
 
@@ -283,6 +410,7 @@ namespace SecondBotEvents.Commands
         [About("Searchs the notecards folder for notecards, any older than 31 days are deleted.<br/>Depending on the number of notecards this might require multiple calls!")]
         [ReturnHints("ok")]
         [ReturnHintsFailure("Unable to find notecard folder")]
+        [CmdTypeDo()]
         public object InventoryPurgeNotecards()
         {
             List<InventoryBase> T = GetClient().Inventory.Store.GetContents(GetClient().Inventory.Store.RootFolder);
@@ -323,7 +451,8 @@ namespace SecondBotEvents.Commands
         [About("converts a inventory uuid to a realworld uuid<br/>Needed for texture preview")]
         [ReturnHints("Asset UUID or UUID zero")]
         [ReturnHintsFailure("Invaild item uuid")]
-        [ArgHints("item", "inventory level UUID of item")]
+        [ArgHints("item", "inventory level item", "UUID")]
+        [CmdTypeGet()]
         public object GetRealUUID(string item)
         {
             if (UUID.TryParse(item, out UUID itemUUID) == false)
@@ -339,8 +468,9 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Failed")]
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Unable to find item")]
-        [ArgHints("path", "item name and path example: Notecard/sendme or Objects/DemoItem")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("path", "item path and name", "Text", "Objects/DemoItem")]
+        [ArgHints("avatar", "Who we are sending it to", "AVATAR")]
+        [CmdTypeDo()]
         public object SendItemByPath(string path, string avatar)
         {
             ProcessAvatar(avatar);
@@ -349,7 +479,7 @@ namespace SecondBotEvents.Commands
                 return Failure("Invaild avatar uuid", [path, avatar]);
             }
             UUID targetitem = GetClient().Inventory.FindObjectByPath(GetClient().Inventory.Store.RootFolder.UUID, GetClient().Self.AgentID, path, TimeSpan.FromSeconds(15));
-            if(targetitem == UUID.Zero)
+            if (targetitem == UUID.Zero)
             {
                 return Failure("Unable to find item via path", [path, avatar]);
             }
@@ -368,12 +498,13 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Invaild item uuid")]
         [ReturnHintsFailure("Unable to find item")]
-        [ArgHints("item", "UUID of item")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("item", "what are we sending", "UUID")]
+        [ArgHints("avatar", "Who are we sending it to", "AVATAR")]
+        [CmdTypeDo()]
         public object SendItem(string item, string avatar)
         {
             ProcessAvatar(avatar);
-            if(avataruuid == UUID.Zero)
+            if (avataruuid == UUID.Zero)
             {
                 return Failure("Invaild avatar uuid", [item, avatar]);
             }
@@ -395,10 +526,12 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Invaild item uuid")]
         [ReturnHintsFailure("Invaild item name")]
-        [ArgHints("itemuuid", "UUID of item in inventory")]
-        [ArgHints("itemname", "the name of the item in inventory")]
-        [ArgHints("itemtype", "texture, sound, callcard, landmark, lsltext, clothing, object, notecard, animatn, gesture, mesh, material")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("itemuuid", "What are we sending", "UUID")]
+        [ArgHints("itemname", "what name should it have", "Text", "My cool item", 
+            new string[] { "texture", "sound", "callcard", "landmark", "lsltext", "clothing", "object", 
+                "notecard", "animatn", "gesture", "mesh", "material" })]
+        [ArgHints("avatar", "Who are we sending it to","AVATAR")]
+        [CmdTypeDo()]
         public object SendItemDirect(string itemuuid, string itemname, string itemtype, string avatar)
         {
             if (UUID.TryParse(itemuuid, out UUID targetitem) == false)
@@ -440,8 +573,9 @@ namespace SecondBotEvents.Commands
         [ReturnHints("ok")]
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Unable to find folder")]
-        [ArgHints("path", "path to the folder from root")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("path", "path to the folder from root","Text","Objects/MyFolderToSend")]
+        [ArgHints("avatar", "Who are we sending it to","AVATAR")]
+        [CmdTypeDo()]
         public object SendFolderByPath(string path, string avatar)
         {
             ProcessAvatar(avatar);
@@ -465,8 +599,9 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Invaild folter uuid")]
         [ReturnHintsFailure("Unable to find folder")]
-        [ArgHints("item", "UUID of item")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("item", "what folder are we sending","UUID")]
+        [ArgHints("avatar", "Who are we sending it to", "AVATAR")]
+        [CmdTypeDo()]
         public object SendFolder(string folder, string avatar)
         {
             ProcessAvatar(avatar);
@@ -495,9 +630,10 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Unable to find inventory")]
         [ReturnHintsFailure("Unable to find object")]
         [ReturnHintsFailure("Invaild running")]
-        [ArgHints("item",  "UUID of item")]
-        [ArgHints("object", "the uuid of the object")]
-        [ArgHints("running", "true if you wish the transfered script to be running otherwise false")]
+        [ArgHints("item",  "what are we sending","UUID")]
+        [ArgHints("object", "were are we sending it","UUID")]
+        [ArgHints("running", "should it be running","BOOL")]
+        [CmdTypeDo()]
         public object TransferInventoryToObject(string item, string objectuuid, string running)
         {
             if (UUID.TryParse(item, out UUID itemuuid) == false)
@@ -518,7 +654,7 @@ namespace SecondBotEvents.Commands
             {
                 return Failure("Unable to find inventory", [item, objectuuid, running]);
             }
-            Dictionary<uint, Primitive> objects_copy = GetClient().Network.CurrentSim.ObjectsPrimitives.Copy();
+            Dictionary<uint, Primitive> objects_copy = GetClient().Network.CurrentSim.ObjectsPrimitives.ToDictionary(k => k.Key, v => v.Value);
             KeyValuePair<uint, Primitive> RealObject = new(0, null);
             foreach (KeyValuePair<uint, Primitive> Obj in objects_copy)
             {
@@ -558,6 +694,7 @@ namespace SecondBotEvents.Commands
         [About("Requests the inventory folder layout as a json object InventoryMapFolder<br/>Formated as follows<br/>InventoryMapItem<br/><ul><li>id: UUID</li><li>name: String</li><li>subfolders: InventoryMapFolder[]</li></ul>")]
         [ReturnHints("array of InventoryMapFolder")]
         [ReturnHintsFailure("Error")]
+        [CmdTypeGet()]
         public object InventoryFolders()
         {
             string reply = HelperInventory.MapFolderJson(GetClient());
@@ -566,9 +703,10 @@ namespace SecondBotEvents.Commands
         }
 
         [About("Requests folders limited to selected folder")]
-        [ArgHints("targetfolder", "the UUID of the folder or root")]
+        [ArgHints("targetfolder", "the folder to look up","UUID")]
         [ReturnHints("single InventoryMapFolder")]
         [ReturnHintsFailure("Error")]
+        [CmdTypeGet()]
         public object InventoryFoldersLimited(string targetfolder)
         {
             string reply = HelperInventory.MapFolderJson(GetClient(), targetfolder,false);
@@ -579,7 +717,8 @@ namespace SecondBotEvents.Commands
         [About("Requests the contents of a folder as an array of InventoryMapItem<br/>Formated as follows<br/>InventoryMapItem<br/><ul><li>id: UUID</li><li>name: String</li><li>typename: String</li></ul>")]
         [ReturnHints("array of InventoryMapItem")]
         [ReturnHintsFailure("Invaild folder UUID")]
-        [ArgHints("folderUUID", "the folder to fetch (Found via: inventory/folders)")]
+        [ArgHints("folderUUID", "the folder to fetch (Found via: inventory/folders)","UUID")]
+        [CmdTypeGet()]
         public object InventoryContents(string folderUUID)
         {
             if (UUID.TryParse(folderUUID, out UUID folder) == false)
@@ -593,8 +732,9 @@ namespace SecondBotEvents.Commands
         [ReturnHints("Ok")]
         [ReturnHintsFailure("invaild parent folder UUID")]
         [ReturnHintsFailure("new folder name is too short, must be longer than 3 characters.")]
-        [ArgHints("parentFolder", "UUID of folder to create a subfolder in")]
-        [ArgHints("folderName", "name of the new folder")]
+        [ArgHints("parentFolder", "folder to create a subfolder in","UUID")]
+        [ArgHints("folderName", "name of the new folder","Text","MyNewFolder")]
+        [CmdTypeSet()]
         public object CreateInventoryFolder(string parentFolder, string folderName)
         {
             if (UUID.TryParse(parentFolder, out UUID parentFolderUUID) == false)
@@ -615,8 +755,9 @@ namespace SecondBotEvents.Commands
         [ReturnHints("ok")]
         [ReturnHintsFailure("invaild item uuid")]
         [ReturnHintsFailure("invaild folder uuid")]
-        [ArgHints("item", "UUID of item to move")]
-        [ArgHints("folder", "UUID of destination folder")]
+        [ArgHints("item", " item to move", "UUID")]
+        [ArgHints("folder", "destination folder", "UUID")]
+        [CmdTypeDo()]
         public object MoveInventoryItem(string item, string folder)
         {
             if (UUID.TryParse(item, out UUID itemUUID) == false)
@@ -635,8 +776,9 @@ namespace SecondBotEvents.Commands
         [ReturnHints("ok")]
         [ReturnHintsFailure("invaild source folder uuid")]
         [ReturnHintsFailure("invaild dest folder uuid")]
-        [ArgHints("sourceFolder", "UUID of folder to move")]
-        [ArgHints("destFolder", "UUID of destination folder")]
+        [ArgHints("sourceFolder", "folder to move", "UUID")]
+        [ArgHints("destFolder", "destination folder", "UUID")]
+        [CmdTypeDo()]
         public object MoveInventoryFolder(string sourceFolder, string destFolder)
         {
             if (UUID.TryParse(sourceFolder, out UUID sourceFolderUUID) == false)
@@ -649,6 +791,44 @@ namespace SecondBotEvents.Commands
             }
             GetClient().Inventory.MoveFolder(sourceFolderUUID, destFolderUUID);
             return BasicReply("Ok", [sourceFolder, destFolder]);
+        }
+
+
+        protected InventoryNode FindFolderInternal(InventoryNode currentNode, string currentPath, string desiredPath)
+        {
+            if (desiredPath == currentPath || desiredPath == (currentPath + "/"))
+            {
+                return currentNode;
+            }
+            return currentNode.Nodes.Values.Select(
+                n => FindFolderInternal(n, (currentPath == "/"
+                    ? currentPath
+                    : currentPath + "/") + n.Data.Name.ToLower(), desiredPath))
+                .FirstOrDefault(res => res != null);
+        }
+        protected InventoryNode RootFolder()
+        {
+            return GetClient().Inventory._Store.GetNodeFor(GetClient().Inventory._Store.RootFolder.UUID);
+        }
+        protected InventoryNode FindFolder(string path)
+        {
+            var root = RootFolder();
+            if(root == null)
+            {
+                return null;
+            }
+            var pathfinder = Regex.Replace(path, @"^[/\s]*(.*)[/\s]*", @"$1").ToLower();
+            var result = FindFolderInternal(root, "/", "/" + pathfinder);
+            return root == null ? null : result;
+        }
+        protected UUID GetFolderFromPath(string path)
+        {
+            InventoryNode A = FindFolder(path);
+            if (A != null)
+            {
+                return A.Data.UUID;
+            }
+            return UUID.Zero;
         }
     }
 }

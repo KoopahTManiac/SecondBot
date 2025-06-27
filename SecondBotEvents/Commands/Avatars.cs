@@ -4,6 +4,7 @@ using OpenMetaverse;
 using Newtonsoft.Json;
 using SecondBotEvents.Services;
 using System.Threading.Tasks;
+using System.Linq;
 
 namespace SecondBotEvents.Commands
 {
@@ -15,9 +16,10 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Unknown store type")]
         [ReturnHintsFailure("Unable to process request store")]
-        [ArgHints("store", "What type of request to accept: \"FriendRequest\", \"InventoryOffer\", \"GroupInvite\", \"Teleport\"")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
-        [ArgHints("remove", "set to \"true\" or \"True\" to remove that avatar from the accept next for that store type")]
+        [ArgHints("store", "What type of request to accept", "Text", "GroupInvite", new string[] { "FriendRequest", "InventoryOffer", "GroupInvite", "Teleport" })]
+        [ArgHints("avatar", "Who to accept the request from", "AVATAR")]
+        [ArgHints("remove", "Should this remove the entry", "BOOL")]
+        [CmdTypeDo()]
         public Object AcceptNext(string store, string avatar, string remove)
         {
             ProcessAvatar(avatar);
@@ -45,8 +47,9 @@ namespace SecondBotEvents.Commands
         [ReturnHints("false")]
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHintsFailure("Unknown store type")]
-        [ArgHints("store", "What type of request to check: \"FriendRequest\", \"InventoryOffer\", \"GroupInvite\", \"Teleport\"")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("store", "What type of request to accept", "Text", "GroupInvite", new string[] { "FriendRequest", "InventoryOffer", "GroupInvite", "Teleport" })]
+        [ArgHints("avatar", "Who to accept the request from", "AVATAR")]
+        [CmdTypeDo()]
         public Object IsOnAcceptNext(string store, string avatar)
         {
             ProcessAvatar(avatar);
@@ -69,6 +72,7 @@ namespace SecondBotEvents.Commands
         [About("an improved version of near me with extra details<br/>NearMeDetails is a object formated as follows<br/><ul><li>id</li><li>name</li><li>x</li><li>y</li><li>z</li><li>range</li></ul>")]
         [ReturnHints("array NearMeDetails")]
         [ReturnHintsFailure("Error not in a sim")]
+        [CmdTypeGet()]
         public object NearmeWithDetails()
         {
             if (GetClient().Network.CurrentSim == null)
@@ -76,8 +80,8 @@ namespace SecondBotEvents.Commands
                 return BasicReply("Error not in a sim");
             }
             List<NearMeDetails> BetterNearMe = [];
-            Dictionary<uint, Avatar> avcopy = GetClient().Network.CurrentSim.ObjectsAvatars.Copy();
-            foreach (Avatar av in avcopy.Values)
+            List<Avatar> avcopy = [.. GetClient().Network.CurrentSim.ObjectsAvatars.Values];
+            foreach (Avatar av in avcopy)
             {
                 if (av.ID != GetClient().Self.AgentID)
                 {
@@ -100,7 +104,8 @@ namespace SecondBotEvents.Commands
         [ReturnHints("profile UUID")]
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHints("Requesting avatar details  [Retry later]")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("avatar", "Who are we getting the profile image of", "AVATAR")]
+        [CmdTypeGet()]
         public object GetProfileImage(string avatar)
         {
             ProcessAvatar(avatar);
@@ -120,7 +125,8 @@ namespace SecondBotEvents.Commands
         [ReturnHints("ok")]
         [ReturnHints("Requesting avatar details [Retry later]")]
         [ReturnHintsFailure("Invaild texture uuid")]
-        [ArgHints("texture", "a UUID of a texture to use")]
+        [ArgHints("texture", "What texture to use", "UUID")]
+        [CmdTypeSet()]
         public object SetProfileImage(string texture)
         {
             if (UUID.TryParse(texture, out UUID textureUUID) == false)
@@ -142,7 +148,8 @@ namespace SecondBotEvents.Commands
         [ReturnHints("profile UUID")]
         [ReturnHintsFailure("Invaild avatar uuid")]
         [ReturnHints("Requesting avatar details  [Retry later]")]
-        [ArgHints("avatar", "a UUID or Firstname Lastname")]
+        [ArgHints("avatar", "Who are we getting the profile about of", "AVATAR")]
+        [CmdTypeGet()]
         public object GetProfileAbout(string avatar)
         {
             ProcessAvatar(avatar);
@@ -163,7 +170,8 @@ namespace SecondBotEvents.Commands
         [ReturnHints("Requesting avatar details [Retry later]")]
         [ReturnHintsFailure("about text to short")]
         [ReturnHintsFailure("about text to long")]
-        [ArgHints("abouttext", "text to use in the about me area, length 10 to 300")]
+        [ArgHints("abouttext", "text to use in the about me area, length 10 to 300", "Text", "Hello world!")]
+        [CmdTypeSet()]
         public object SetProfileAbout(string abouttext)
         {
             if(abouttext.Length < 10)
@@ -190,6 +198,7 @@ namespace SecondBotEvents.Commands
         [About("returns a list of all known avatars nearby")]
         [ReturnHints("array UUID = Name")]
         [ReturnHintsFailure("Error not in a sim")]
+        [CmdTypeGet()]
         public object Nearme()
         {
             if (GetClient().Network.CurrentSim == null)
@@ -197,8 +206,8 @@ namespace SecondBotEvents.Commands
                 return BasicReply("Error not in a sim");
             }
             Dictionary<UUID, string> NearMe = [];
-            Dictionary<uint, Avatar> avcopy = GetClient().Network.CurrentSim.ObjectsAvatars.Copy();
-            foreach (Avatar av in avcopy.Values)
+            List<Avatar> avcopy = [.. GetClient().Network.CurrentSim.ObjectsAvatars.Values];
+            foreach (Avatar av in avcopy)
             {
                 if (av.ID != GetClient().Self.AgentID)
                 {
@@ -209,10 +218,11 @@ namespace SecondBotEvents.Commands
         }
 
         [About("searchs the AV database if not found triggers a lookup")]
-        [ArgHints("uuid", "the UUID to find the name for")]
+        [ArgHints("uuid", "What uuid are we getting the name for", "UUID")]
         [ReturnHints("the name of the avatar")]
         [ReturnHints("lookup")]
         [ReturnHintsFailure("Not a vaild UUID")]
+        [CmdTypeDo()]
         public object Key2Name(string uuid)
         {
             UUID avUUID = UUID.Zero;
@@ -227,7 +237,8 @@ namespace SecondBotEvents.Commands
         [ReturnHints("the uuid of the avatar")]
         [ReturnHints("lookup")]
         [ReturnHintsFailure("Not a vaild name")]
-        [ArgHints("name", "the name to find the uuid for")]
+        [ArgHints("name", "the name to find the uuid for", "Text", "Madpeter Zond")]
+        [CmdTypeDo()]
         public object Name2Key(string name)
         {
             if(name == null)

@@ -2,6 +2,7 @@
 using SecondBotEvents.Services;
 using Newtonsoft.Json;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SecondBotEvents.Commands
 {
@@ -13,7 +14,8 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("avatar lookup")]
         [ReturnHintsFailure("not in friends list")]
         [ReturnHintsFailure("no map access or updating")]
-        [ArgHints("avatar", "A avatar uuid or Firstname Lastname")]
+        [ArgHints("avatar", "Who to get the location of","AVATAR")]
+        [CmdTypeGet()]
         public object FriendsGetLocation(string avatar)
         {
             ProcessAvatar(avatar);
@@ -21,8 +23,7 @@ namespace SecondBotEvents.Commands
             {
                 return Failure("avatar lookup", [avatar]);
             }
-            Dictionary<UUID, FriendInfo> FriendListCopy = GetClient().Friends.FriendList.Copy();
-            if(FriendListCopy.ContainsKey(avataruuid) == false)
+            Dictionary<UUID, FriendInfo> FriendListCopy = GetClient().Friends.FriendList.ToDictionary(k => k.Key, v => v.Value);
             {
                 return Failure("not in friends list (updating)", [avatar]);
             }
@@ -37,9 +38,10 @@ namespace SecondBotEvents.Commands
 
         [About("Gets the friendslist")]
         [ReturnHints("array of FriendListEntry")]
+        [CmdTypeGet()]
         public object Friendslist()
         {
-            Dictionary<UUID, FriendInfo> FriendListCopy = GetClient().Friends.FriendList.Copy();
+            Dictionary<UUID, FriendInfo> FriendListCopy = GetClient().Friends.FriendList.ToDictionary(k => k.Key, v => v.Value);
             List< FriendListEntry > CleanedFriendsList = [];
             int index = 0;
             foreach (FriendInfo A in FriendListCopy.Values)
@@ -57,13 +59,14 @@ namespace SecondBotEvents.Commands
         }
 
         [About("Updates the friend perms for avatar avatar to State \n if true grants (Online/Map/Modify) perms")]
-        [ArgHints("avatar", "A avatar uuid or Firstname Lastname")]
-        [ArgHints("state", "true: Grant perms, false: Remove perms")]
+        [ArgHints("avatar", "Who we are talking about","AVATAR")]
+        [ArgHints("state", "true: Grant perms, false: Remove perms","BOOL")]
         [ReturnHints("granted")]
         [ReturnHints("removed")]
         [ReturnHintsFailure("Not A friend")]
         [ReturnHintsFailure("state invaild")]
         [ReturnHintsFailure("avatar lookup")]
+        [CmdTypeSet()]
         public object FriendFullPerms(string avatar, string state)
         {
             ProcessAvatar(avatar);
@@ -95,8 +98,9 @@ namespace SecondBotEvents.Commands
         [ReturnHintsFailure("Not in friendslist")]
         [ReturnHintsFailure("state invaild")]
         [ReturnHintsFailure("avatar lookup")]
-        [ArgHints("avatar", "A avatar uuid or Firstname Lastname")]
-        [ArgHints("state", "true: Send invite, false: Remove from friendslist")]
+        [ArgHints("avatar", "Who to request/remove from friends list","AVATAR")]
+        [ArgHints("state", "true: Send invite, false: Remove from friendslist","BOOL")]
+        [CmdTypeDo()]
         public object FriendRequest(string avatar, string state)
         {
             ProcessAvatar(avatar);

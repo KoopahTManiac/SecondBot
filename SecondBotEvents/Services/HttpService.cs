@@ -14,6 +14,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Org.BouncyCastle.Utilities;
 
 namespace SecondBotEvents.Services
 {
@@ -234,7 +235,22 @@ namespace SecondBotEvents.Services
 
         protected static string GetCallingCommand()
         {
-            return (new System.Diagnostics.StackTrace()).GetFrame(2).GetMethod().Name;
+            string commandName = "Unable to get";
+            try
+            {
+                int index = 2;
+                do
+                {
+                    commandName = (new System.Diagnostics.StackTrace()).GetFrame(index).GetMethod().Name;
+                    index++;
+                }
+                while (commandName.StartsWith("InvokeWith") == true);
+            }
+            catch (Exception)
+            {
+                commandName = "errorFetchCommandName";
+            }
+            return commandName;
         }
 
     }
@@ -245,6 +261,42 @@ namespace SecondBotEvents.Services
         public string classinfo = classinfo;
     }
 
+    [AttributeUsage(AttributeTargets.Method)]
+    public class CmdType(CommandType setType) : Attribute
+    {
+        public CommandType cmdtype = setType;
+    }
+
+    [AttributeUsage(AttributeTargets.Method)]
+    public class CmdTypeGet : CmdType
+    {
+        public CmdTypeGet() : base(CommandType.Get)
+        {
+        }
+    }
+
+    [AttributeUsage(AttributeTargets.Method)]
+    public class CmdTypeSet : CmdType
+    {
+        public CmdTypeSet() : base(CommandType.Set)
+        {
+        }
+    }
+
+    [AttributeUsage(AttributeTargets.Method)]
+    public class CmdTypeDo : CmdType
+    {
+        public CmdTypeDo() : base(CommandType.Do)
+        {
+        }
+    }
+
+    public enum CommandType
+    {
+        Get,
+        Set,
+        Do,
+    }
 
     [AttributeUsage(AttributeTargets.Method)]
     public class About(string about) : Attribute
@@ -265,10 +317,13 @@ namespace SecondBotEvents.Services
     }
 
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-    public class ArgHints(string name, string about) : Attribute
+    public class ArgHints(string name, string about, string defaultValueType=null, string exampleValue=null, string[] acceptedValues=null) : Attribute
     {
         public string name = name;
         public string about = about;
+        public string defaultValueType = defaultValueType ?? string.Empty; // Default to empty string if not provided
+        public string exampleValue = exampleValue ?? string.Empty; // Default to empty string if not provided
+        public string[] acceptedValues = acceptedValues ?? Array.Empty<string>(); // Default to empty array if not provided
     }
 
     public class SecondbotWebApi(EventsSecondBot setmaster) : WebApiController
@@ -313,4 +368,5 @@ namespace SecondBotEvents.Services
             return JsonConvert.SerializeObject(master.CommandsService.RunCommand("HTTP",C));
         }
     }
+
 }
