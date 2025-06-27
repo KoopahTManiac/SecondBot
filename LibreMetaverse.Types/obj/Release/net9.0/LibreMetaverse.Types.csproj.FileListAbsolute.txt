@@ -1,0 +1,14 @@
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.Types.deps.json
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.Types.dll
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.Types.pdb
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.Types.xml
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.AssemblyInfoInputs.cache
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.AssemblyInfo.cs
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.csproj.CoreCompileInputs.cache
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.sourcelink.json
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.dll
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\refint\LibreMetaverse.Types.dll
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.xml
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\LibreMetaverse.Types.pdb
+C:\Users\bata_\SecondBot\LibreMetaverse.Types\obj\Release\net9.0\ref\LibreMetaverse.Types.dll

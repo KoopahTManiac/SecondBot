@@ -1,0 +1,16 @@
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.deps.json
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.dll
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.pdb
+C:\Users\bata_\SecondBot\bin\net9.0\LibreMetaverse.xml
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.csproj.AssemblyReference.cache
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.AssemblyInfoInputs.cache
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.AssemblyInfo.cs
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.csproj.CoreCompileInputs.cache
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.sourcelink.json
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMet.1FDAC67D.Up2Date
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.dll
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\refint\LibreMetaverse.dll
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.xml
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\LibreMetaverse.pdb
+C:\Users\bata_\SecondBot\LibreMetaverse\obj\Release\net9.0\ref\LibreMetaverse.dll

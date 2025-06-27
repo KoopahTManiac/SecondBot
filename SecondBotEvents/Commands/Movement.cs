@@ -1,0 +1,236 @@
+﻿using OggVorbisEncoder.Setup.Templates;
+using OpenMetaverse;
+using SecondBotEvents.Services;
+using System;
+using System.Collections.Generic;
+using System.Threading;
+
+namespace SecondBotEvents.Commands
+{
+    [ClassInfo("Dont like this place lets try somewhere else")]
+    public class Movement(EventsSecondBot setmaster) : CommandsAPI(setmaster)
+    {
+        [About("Adjusts Hover height")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Convert to float has failed")]
+        [ReturnHintsFailure("value out of range (-2.0, 2.0)")]
+        [ArgHints("height", "what height to hover at from (-2.0, 2.0)")]
+        public object HoverHeight(string height)
+        {
+            if (double.TryParse(height, out double level) == false)
+            {
+                return Failure("Convert to float has failed", [height]);
+            }
+            if (SecondbotHelpers.inrange(level, -2.0, 2.0) == false)
+            {
+                return Failure("height value out of range(-2.0 to 2.0)", [height]);
+            }
+            GetClient().Self.SetHoverHeight(level);
+            return BasicReply("ok", [height]);
+        }
+
+        [About("uses the AutoPilot to move to a location")]
+        [ReturnHints("Error Unable to AutoPilot to location")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Convert to vector has failed")]
+        [ReturnHintsFailure("?  value out of range 0-?")]
+        [ArgHints("x", "X location to AutoPilot to")]
+        [ArgHints("y", "Y location to AutoPilot to")]
+        [ArgHints("z", "Z location to AutoPilot to")]
+        public object AutoPilot(string x, string y, string z)
+        {
+            if (Vector3.TryParse("<" + x + "," + y + "," + z + ">", out Vector3 pos) == false)
+            {
+                return Failure("Convert to vector has failed", [x, y, z]);
+            }
+            if (SecondbotHelpers.inrange(pos.X, 0, 255) == false)
+            {
+                return Failure("x value out of range 0-255", [x, y, z]);
+            }
+            if (SecondbotHelpers.inrange(pos.Y, 0, 255) == false)
+            {
+                return Failure("y value out of range 0-255", [x, y, z]);
+            }
+            if (SecondbotHelpers.inrange(pos.Z, 0, 5000) == false)
+            {
+                return Failure("z value out of range 0-5000", [x, y, z]);
+            }
+            GetClient().Self.AutoPilotCancel();
+            GetClient().Self.Movement.TurnToward(pos, true);
+            Thread.Sleep(500);
+            Utils.LongToUInts(GetClient().Network.CurrentSim.Handle, out uint Globalx, out uint Globaly);
+            GetClient().Self.AutoPilot((ulong)(Globalx + pos.X), (ulong)(Globaly + pos.Y), pos.Z);
+            return BasicReply("ok", [x, y, z]);
+        }
+
+        [About("Stop the auto pilot system from walking")]
+        [ReturnHints("ok")]
+        public object AutoPilotStop()
+        {
+            GetClient().Self.AutoPilotCancel();
+            return BasicReply("ok");
+        }
+
+        [About("Make the bot request the target avatar teleport to the bot")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Invaild avatar UUID")]
+        [ArgHints("avatar", "Avatar UUID or Firstname Lastname")]
+        public object SendTeleportLure(string avatar)
+        {
+            ProcessAvatar(avatar);
+            if(avataruuid == UUID.Zero)
+            {
+                return Failure("Invaild avatar UUID", [avatar]);
+            }
+            GetClient().Self.SendTeleportLure(avataruuid);
+            return BasicReply("ok", [avatar]);
+        }
+
+        [About("Sends a teleport request (Move the bot to the avatar)")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Invaild avatar UUID")]
+        [ArgHints("avatar", "Avatar UUID or Firstname Lastname")]
+        public object RequestTeleport(string avatar)
+        {
+            ProcessAvatar(avatar);
+            if (avataruuid == UUID.Zero)
+            {
+                return Failure("Invaild avatar UUID", [avatar]);
+            }
+            // @todo action from event log with accept
+            GetClient().Self.SendTeleportLureRequest(avataruuid, "I would like to teleport to you");
+            return BasicReply("ok", [avatar]);
+        }
+
+        [About("Makes the bot fly (or not)")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Invaild mode")]
+        [ArgHints("mode", "true: Start flying, false: stop flying (super fun at height)")]
+        public object Fly(string mode)
+        {
+            if (bool.TryParse(mode, out bool flymode) == false)
+            {
+                return Failure("Invaild mode", [mode]);
+            }
+            GetClient().Self.Movement.Fly = flymode;
+            GetClient().Self.Movement.SendUpdate();
+            return BasicReply("ok", [mode]);
+        }
+
+        [About("Rotates the bot to face a vector from its current location")]
+        [ReturnHints("true|false")]
+        [ReturnHintsFailure("Invaild vector")]
+        [ReturnHintsFailure("Vector ? value is out of range 0-?")]
+        [ArgHints("vector", "a vector to face eg <123,45,44>")]
+        public object RotateToFaceVector(string vector)
+        {
+            if (Vector3.TryParse(vector, out Vector3 pos) == false)
+            {
+                return Failure("Invaild vector", [vector]);
+            }
+            if (SecondbotHelpers.inrange(pos.X, 0, 255) == false)
+            {
+                return Failure("Vector x value is out of range 0-255", [vector]);
+            }
+            if (SecondbotHelpers.inrange(pos.Y, 0, 255) == false)
+            {
+                return Failure("Vector y value is out of range 0-255", [vector]);
+            }
+            if (SecondbotHelpers.inrange(pos.Z, 0, 5000) == false)
+            {
+                return Failure("Vector z value is out of range 0-5000", [vector]);
+            }
+            return BasicReply(GetClient().Self.Movement.TurnToward(pos, true).ToString(), [vector]);
+        }
+
+        [About("Rotates the bot to face a avatar")]
+        [ReturnHints("true|false")]
+        [ReturnHintsFailure("Invaild avatar UUID")]
+        [ReturnHintsFailure("Unable to see avatar")]
+        [ArgHints("avatar", "An avatar UUID or Firstname Lastname")]
+        public object RotateToFace(string avatar)
+        {
+            ProcessAvatar(avatar);
+            if(avataruuid == UUID.Zero)
+            {
+                return Failure("Invaild avatar UUID", [avatar]);
+            }
+            if (GetClient().Network.CurrentSim.AvatarPositions.ContainsKey(avataruuid) == false)
+            {
+                return Failure("Unable to see avatar", [avatar]);
+            }
+            return BasicReply(GetClient().Self.Movement.TurnToward(GetClient().Network.CurrentSim.AvatarPositions[avataruuid], true).ToString(), [avatar]);
+        }
+
+        [About("Rotates the avatar to face a rotation from north in Degrees")]
+        [ReturnHints("ok")]
+        [ReturnHintsFailure("Unable to process rotation")]
+        [ReturnHintsFailure("Degree value out of range (0-360)")]
+        [ArgHints("deg", "0 to 360")]
+        public object RotateTo(string deg)
+        {
+            if (float.TryParse(deg, out float target_yaw_degrees) == false)
+            {
+                return Failure("Unable to process rotation - not a valid number", [deg]);
+            }
+
+            // Convert target yaw from degrees to radians
+            float sl_yaw_radians = target_yaw_degrees * (float)(Math.PI / 180.0);
+
+            // Create a quaternion representing rotation around the Z-axis (yaw)
+            // Roll and Pitch will effectively be zero with this method for a pure yaw.
+            Quaternion target_rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, sl_yaw_radians);
+
+            GetClient().Self.Movement.BodyRotation = target_rotation;
+            GetClient().Self.Movement.SendUpdate();
+            return BasicReply("ok", [deg]);
+        }
+
+        [About("Attempt to teleport to a new region")]
+        [ReturnHintsFailure("Error Unable to Teleport to location")]
+        [ReturnHints("Accepted")]
+        [ArgHints("region", "the name of the region we are going to")]
+        [ArgHints("x", "X location to teleport to")]
+        [ArgHints("y", "y location to teleport to")]
+        [ArgHints("z", "z location to teleport to")]
+        public object Teleport(string region, string x, string y, string z)
+        {
+            bool status = TeleportRequest(region+"/"+x+"/"+y+"/"+z);
+            if (status == false)
+            {
+                return Failure("Error Unable to Teleport to location", [region, x, y, z]);
+            }
+            return BasicReply("Accepted", [region, x, y, z]);
+        }
+
+        [About("Attempt to teleport to a new region via a SL url")]
+        [ReturnHintsFailure("slurl is empty")]
+        [ReturnHints("True|False")]
+        [ArgHints("slurl", "a full SLurl")]
+        public object TeleportSLURL(string slurl)
+        {
+            if (SecondbotHelpers.notempty(slurl) == false)
+            {
+                return Failure("slurl is empty", [slurl]);
+            }
+            return BasicReply(TeleportRequest(slurl).ToString(), [slurl]);
+        }
+
+        protected bool TeleportRequest(string url)
+        {
+            // Viserion/66/166/23
+            GetClient().Self.AutoPilotCancel();
+            SimSlURL A = new(url);
+            if(A.name == null)
+            {
+                return false;
+            }
+            if(GetClient().Self.Teleport(A.name, new Vector3(A.x, A.y, A.z)) == true)
+            {
+                master.HomeboundService.MarkTeleport();
+                return true;
+            }
+            return false;
+        }
+    }
+}
