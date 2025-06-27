@@ -135,7 +135,7 @@ namespace SecondBotEvents.Services
             {
                 return;
             }
-                botConnected = false;
+            botConnected = false;
             LogFormater.Info("Interaction Service [Attached to new client]");
             GetClient().Network.LoggedOut += BotLoggedOut;
             GetClient().Network.SimConnected += BotLoggedIn;
@@ -407,4 +407,3 @@ namespace SecondBotEvents.Services
         }
     }
 }
-

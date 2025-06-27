@@ -177,7 +177,7 @@ namespace SecondBotEvents
             Ready = false;
             services = [];
             lastStatus = [];
-            StopService("RecoveryService");
+            StopService("RecoveryService"); // kill the recovery service if its still running
             RegisterService("BotClientService", false);
             RegisterService("DataStoreService");
             RegisterService("RLVService");

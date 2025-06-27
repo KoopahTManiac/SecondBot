@@ -165,26 +165,38 @@ namespace SecondBotEvents.Commands
         [About("Rotates the avatar to face a rotation from north in Degrees")]
         [ReturnHints("ok")]
         [ReturnHintsFailure("Unable to process rotation")]
-        [ReturnHintsFailure("Degree value out of range (0-360)")]
         [ArgHints("deg", "0 to 360")]
         public object RotateTo(string deg)
         {
-            if (float.TryParse(deg, out float target_yaw_degrees) == false)
+            if (float.TryParse(deg, out float target_yaw) == true)
             {
-                return Failure("Unable to process rotation - not a valid number", [deg]);
+                return Failure("Unable to process rotation", [deg]);
             }
-
-            // Convert target yaw from degrees to radians
-            float sl_yaw_radians = target_yaw_degrees * (float)(Math.PI / 180.0);
-
-            // Create a quaternion representing rotation around the Z-axis (yaw)
-            // Roll and Pitch will effectively be zero with this method for a pure yaw.
-            Quaternion target_rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, sl_yaw_radians);
-
-            GetClient().Self.Movement.BodyRotation = target_rotation;
+            float yaw = target_yaw;
+            GetClient().Self.Movement.BodyRotation.GetEulerAngles(out float roll, out float pitch, out _);
+            roll *= 57.2958f;
+            pitch *= 57.2958f;
+            yaw *= 57.2958f;
+            float rollOver2 = roll * 0.5f;
+            float sinRollOver2 = (float)Math.Sin((double)rollOver2);
+            float cosRollOver2 = (float)Math.Cos((double)rollOver2);
+            float pitchOver2 = pitch * 0.5f;
+            float sinPitchOver2 = (float)Math.Sin((double)pitchOver2);
+            float cosPitchOver2 = (float)Math.Cos((double)pitchOver2);
+            float yawOver2 = yaw * 0.5f;
+            float sinYawOver2 = (float)Math.Sin((double)yawOver2);
+            float cosYawOver2 = (float)Math.Cos((double)yawOver2);
+            Quaternion result;
+            result.W = cosYawOver2 * cosPitchOver2 * cosRollOver2 + sinYawOver2 * sinPitchOver2 * sinRollOver2;
+            result.X = cosYawOver2 * sinPitchOver2 * cosRollOver2 + sinYawOver2 * cosPitchOver2 * sinRollOver2;
+            result.Y = sinYawOver2 * cosPitchOver2 * cosRollOver2 - cosYawOver2 * sinPitchOver2 * sinRollOver2;
+            result.Z = cosYawOver2 * cosPitchOver2 * sinRollOver2 - sinYawOver2 * sinPitchOver2 * cosRollOver2;
+            GetClient().Self.Movement.BodyRotation = result;
             GetClient().Self.Movement.SendUpdate();
             return BasicReply("ok", [deg]);
         }
+
+
 
         [About("Attempt to teleport to a new region")]
         [ReturnHintsFailure("Error Unable to Teleport to location")]
